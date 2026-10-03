@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cadastro - Radar de Concursos</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header>
+    <h1>📡 Radar de Concursos MG</h1>
+    <nav>
+      <a href="/">Início</a>
+      <a href="/painel.html">Painel</a>
+    </nav>
+  </header>
+
+  <main>
+    <h2>Cadastro</h2>
+    <form id="form-cadastro">
+      <label>Nome: <input type="text" name="nome" required /></label>
+      <label>E-mail: <input type="email" name="email" required /></label>
+      <label>Cidade: <input type="text" name="cidade" placeholder="Ex: Uberlândia" /></label>
+      <label>Região: <input type="text" name="regiao" placeholder="Ex: Triângulo Mineiro" /></label>
+
+      <label>Escolaridade:
+        <select name="escolaridade">
+          <option value="fundamental">Fundamental</option>
+          <option value="medio">Médio</option>
+          <option value="superior">Superior</option>
+        </select>
+      </label>
+
+      <label>Área de interesse:
+        <input type="text" name="area" placeholder="Ex: TI, Administrativo" />
+      </label>
+
+      <label>Tipo de oportunidade:
+        <select name="tipo">
+          <option value="concurso">Concurso</option>
+          <option value="trilhas">Trilhas de Futuro</option>
+          <option value="curso">Curso Gratuito</option>
+          <option value="bolsa">Bolsa/Capacitação</option>
+        </select>
+      </label>
+
+      <label>Faixa salarial:
+        <input type="text" name="faixa_salarial" placeholder="Ex: 2000-5000" />
+      </label>
+
+      <button type="submit">Cadastrar</button>
+    </form>
+    <p id="msg"></p>
+  </main>
+
+  <script src="/js/cadastro.js"></script>
+</body>
+</html>

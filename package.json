@@ -1,0 +1,22 @@
+{
+  "name": "radar-concursos",
+  "version": "1.0.0",
+  "description": "Radar de oportunidades públicas de MG",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "sqlite3": "^5.1.7",
+    "dotenv": "^16.4.5",
+    "cors": "^2.8.5",
+    "node-cron": "^3.0.3",
+    "axios": "^1.7.2",
+    "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}
