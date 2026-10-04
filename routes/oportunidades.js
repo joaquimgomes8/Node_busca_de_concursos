@@ -24,19 +24,48 @@ router.get('/', (req, res) => {
 
   sql += ' ORDER BY criado_em DESC';
 
-  db.all(sql, params, (err, rows) => {
-    if (err) return res.status(500).json({ erro: err.message });
+  try {
+    const rows = db.prepare(sql).all(...params);
     res.json(rows);
-  });
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
 });
 
 // Buscar por ID
 router.get('/:id', (req, res) => {
-  db.get('SELECT * FROM oportunidades WHERE id = ?', [req.params.id], (err, row) => {
-    if (err) return res.status(500).json({ erro: err.message });
+  try {
+    const row = db.prepare('SELECT * FROM oportunidades WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ erro: 'Não encontrada' });
     res.json(row);
-  });
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+// (Opcional) Rota manual para inserir oportunidade — útil para testes
+router.post('/', (req, res) => {
+  const {
+    titulo, orgao, cidade, vagas, salario,
+    escolaridade, prazo, data_abertura,
+    link_oficial, tipo, fonte
+  } = req.body;
+
+  try {
+    const stmt = db.prepare(`
+      INSERT OR IGNORE INTO oportunidades
+      (titulo, orgao, cidade, vagas, salario, escolaridade, prazo, data_abertura, link_oficial, tipo, fonte)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const result = stmt.run(
+      titulo, orgao, cidade, vagas, salario,
+      escolaridade, prazo, data_abertura,
+      link_oficial, tipo, fonte
+    );
+    res.json({ id: result.lastInsertRowid, mensagem: 'Oportunidade salva!' });
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
 });
 
 module.exports = router;

@@ -33,4 +33,7 @@ cron.schedule('0 */6 * * *', async () => {
 // Inicia o servidor
 app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
+  buscarOportunidades().catch((err) => {
+    console.error('❌ Erro na busca inicial de oportunidades:', err.message);
+  });
 });

@@ -2,19 +2,23 @@ const axios = require('axios');
 const cheerio = require('cheerio');
 const db = require('../database/db');
 
-// Exemplo de fontes oficiais de MG
+// Listagens públicas de oportunidades em Minas Gerais
 const FONTES = [
   {
-    nome: 'Trilhas de Futuro',
-    url: 'https://www.trilhasdefuturo.mg.gov.br',
-    tipo: 'Curso Gratuito'
-  },
-  {
-    nome: 'Governo de MG - Concursos',
-    url: 'https://www.mg.gov.br/concursos',
+    nome: 'Ache Concursos - Minas Gerais',
+    url: 'https://www.acheconcursos.com.br/concursos/minas-gerais',
     tipo: 'Concurso'
   }
 ];
+
+function prazoExpirado(prazo) {
+  const [dia, mes, ano] = prazo.split('/').map(Number);
+  const dataPrazo = new Date(ano, mes - 1, dia);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+
+  return !Number.isNaN(dataPrazo.getTime()) && dataPrazo < hoje;
+}
 
 async function buscarOportunidades() {
   for (const fonte of FONTES) {
@@ -22,32 +26,56 @@ async function buscarOportunidades() {
       console.log(`🌐 Acessando: ${fonte.nome}`);
       const { data } = await axios.get(fonte.url, { timeout: 10000 });
       const $ = cheerio.load(data);
+      const concursos = $('.tbl-data a');
 
-      // ⚠️ Aqui você adapta o seletor para cada site
-      // Exemplo genérico: pega títulos de links
-      $('a').each((i, el) => {
-        const titulo = $(el).text().trim();
+      if (concursos.length === 0) {
+        console.warn(`⚠️ Nenhum concurso encontrado em ${fonte.nome}; a estrutura da página pode ter mudado.`);
+        continue;
+      }
+
+      const inserir = db.prepare(`
+        INSERT OR IGNORE INTO oportunidades
+        (titulo, orgao, cidade, vagas, salario, prazo, link_oficial, tipo, fonte)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const removerExpirados = db.prepare(`
+        DELETE FROM oportunidades
+        WHERE fonte = ? AND tipo = ? AND prazo LIKE '__/__/____'
+          AND date(substr(prazo, 7, 4) || '-' || substr(prazo, 4, 2) || '-' || substr(prazo, 1, 2)) < date(?)
+      `);
+      const hoje = new Date();
+      const dataHoje = [
+        hoje.getFullYear(),
+        String(hoje.getMonth() + 1).padStart(2, '0'),
+        String(hoje.getDate()).padStart(2, '0')
+      ].join('-');
+      let importados = 0;
+
+      concursos.each((i, el) => {
+        const titulo = $(el).find('.titulo').text().trim() || $(el).text().trim();
         const link = $(el).attr('href');
+        const linha = $(el).closest('tr');
 
-        if (!titulo || !link || titulo.length < 10) return;
+        if (!titulo || !link) return;
 
-        const linkCompleto = link.startsWith('http')
-          ? link
-          : new URL(link, fonte.url).href;
+        const linkCompleto = new URL(link, fonte.url).href;
+        const vagas = linha.find('.numero_vagas').text().trim();
+        const salario = linha.find('.sal_max').text().trim();
+        const prazo = linha.find('.inscricao_fim').text().trim();
 
-        // Salva no banco (ignora duplicados)
-        db.run(
-          `INSERT OR IGNORE INTO oportunidades 
-           (titulo, orgao, cidade, link_oficial, tipo, fonte)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [titulo, fonte.nome, 'MG', linkCompleto, fonte.tipo, fonte.nome],
-          (err) => {
-            if (err) console.error('Erro ao salvar:', err.message);
-          }
+        if (prazoExpirado(prazo)) return;
+
+        const resultado = inserir.run(
+          titulo, null, 'MG', vagas, salario,
+          prazo, linkCompleto, fonte.tipo, fonte.nome
         );
+        importados += resultado.changes;
       });
 
-      console.log(`✅ ${fonte.nome} processado`);
+      const expirados = removerExpirados.run(fonte.nome, fonte.tipo, dataHoje).changes;
+      db.prepare('UPDATE oportunidades SET orgao = NULL WHERE fonte = ? AND tipo = ?')
+        .run(fonte.nome, fonte.tipo);
+      console.log(`✅ ${importados} concursos importados; ${expirados} expirados removidos de ${fonte.nome}`);
     } catch (err) {
       console.error(`❌ Erro em ${fonte.nome}:`, err.message);
     }
