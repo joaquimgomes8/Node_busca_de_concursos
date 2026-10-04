@@ -2,62 +2,104 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database/db');
 
+// Remove acentos, pontuação e deixa tudo minúsculo
 function normalizar(valor) {
   return String(valor || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 
+// Palavras sem valor para a busca ("técnico EM enfermagem" = "técnico DE enfermagem")
+const PALAVRAS_IGNORADAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'a', 'o', 'para', 'no', 'na']);
+
+// Em nomes de cidades só ignoramos de/da/do (assim "Pará" e "Paraná" continuam pesquisáveis)
+const PALAVRAS_IGNORADAS_CIDADE = new Set(['de', 'da', 'do', 'das', 'dos']);
+
+function palavrasDaBusca(texto, ignoradas = PALAVRAS_IGNORADAS) {
+  return normalizar(texto)
+    .split(' ')
+    .filter((p) => p && !ignoradas.has(p));
+}
+
+// Tira o "s" final de palavras longas: "professores" -> "professore" ainda casa com "professor" e "professores"
+function radical(palavra) {
+  return palavra.length > 4 && palavra.endsWith('s') ? palavra.slice(0, -1) : palavra;
+}
+
+// Texto "embrulhado" em espaços: permite procurar palavras inteiras ou início de palavra
+function embrulhar(texto) {
+  return ` ${normalizar(texto)} `;
+}
+
+// Início de palavra: "enferm" casa com "enfermagem", mas "ti" NÃO casa com "atividades"
+function temInicioDePalavra(textoEmbrulhado, palavra) {
+  return textoEmbrulhado.includes(` ${radical(palavra)}`);
+}
+
+// Palavra inteira: "para" NÃO casa com "paraná"
+function temPalavraInteira(textoEmbrulhado, palavra) {
+  return textoEmbrulhado.includes(` ${palavra} `) || textoEmbrulhado.includes(` ${radical(palavra)} `);
+}
+
+// Aceita "R$ 3.500,00", "3500", "R$ 1.500,00 a R$ 3.000,00" (usa o maior valor)
 function salarioNumerico(salario) {
-  const valor = String(salario || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
-  const numero = Number(valor);
-  return Number.isFinite(numero) ? numero : null;
+  const achados = String(salario || '').match(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g);
+  if (!achados) return null;
+
+  const numeros = achados
+    .map((n) => Number(n.replace(/\./g, '').replace(',', '.')))
+    .filter(Number.isFinite);
+  return numeros.length ? Math.max(...numeros) : null;
 }
 
-function dentroDaFaixa(salario, faixa) {
-  const limites = String(faixa || '').match(/\d+(?:[.,]\d+)?/g);
-  if (!limites || limites.length === 0) return true;
-
-  const valor = salarioNumerico(salario);
-  if (valor === null) return false;
-
-  const numeros = limites.map((limite) => Number(limite.replace(',', '.')));
-  if (numeros.some((numero) => !Number.isFinite(numero))) return false;
-
-  const minimo = Math.min(...numeros);
-  const maximo = numeros.length > 1 ? Math.max(...numeros) : Infinity;
-  return valor >= minimo && valor <= maximo;
-}
-
-function salarioMinimo(salario) {
-  return salarioNumerico(salario);
+function prazoParaISO(prazo) {
+  const m = String(prazo || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
 function filtrarPorPesquisa(oportunidades, filtros) {
-  const cidade = normalizar(filtros.cidade);
+  const palavrasCidade = palavrasDaBusca(filtros.cidade, PALAVRAS_IGNORADAS_CIDADE);
   const estado = String(filtros.estado || '').trim().toUpperCase();
-  const tema = String(filtros.tema || '').trim();
-  const termosTema = tema.split(/[,;|]/).map(normalizar).filter(Boolean);
+  // Vários temas separados por vírgula/;/| = "qualquer um deles". Dentro de cada tema, todas as palavras precisam aparecer.
+  const gruposTema = String(filtros.tema || '')
+    .split(/[,;|]/)
+    .map((g) => palavrasDaBusca(g))
+    .filter((g) => g.length);
   const tipo = normalizar(filtros.tipo);
   const escolaridade = normalizar(filtros.escolaridade);
   const minimo = filtros.salarioMin ? Number(filtros.salarioMin) : null;
   const maximo = filtros.salarioMax ? Number(filtros.salarioMax) : null;
+  const regexEstado = estado ? new RegExp(`(?:^|[^A-Z])${estado}(?=$|[^A-Z])`) : null;
 
-  return oportunidades.filter((oportunidade) => {
-    const titulo = normalizar(oportunidade.titulo);
-    const localidade = normalizar(oportunidade.cidade);
+  return oportunidades.filter((op) => {
+    if (estado) {
+      const ufDoRegistro = String(op.cidade || '').trim().toUpperCase();
+      if (ufDoRegistro !== estado && !regexEstado.test(op.titulo || '')) return false;
+    }
 
-    if (cidade && !titulo.includes(cidade) && !localidade.includes(cidade)) return false;
-    if (estado && localidade !== normalizar(estado) &&
-        !new RegExp(`(?:^|[^A-Z])${estado}(?=$|[^A-Z])`, 'i').test(oportunidade.titulo || '')) return false;
-    if (termosTema.length && !termosTema.some((termo) => titulo.includes(termo))) return false;
-    if (tipo && !normalizar(oportunidade.tipo).includes(tipo)) return false;
-    if (escolaridade && !normalizar(oportunidade.escolaridade).includes(escolaridade)) return false;
+    if (palavrasCidade.length) {
+      const textoLocal = embrulhar(
+        [op.titulo, op.orgao, op.municipio, op.link_oficial].filter(Boolean).join(' ')
+      );
+      if (!palavrasCidade.every((p) => temPalavraInteira(textoLocal, p))) return false;
+    }
+
+    if (gruposTema.length) {
+      const textoTema = embrulhar([op.titulo, op.orgao].filter(Boolean).join(' '));
+      const casou = gruposTema.some((grupo) =>
+        grupo.every((p) => temInicioDePalavra(textoTema, p))
+      );
+      if (!casou) return false;
+    }
+
+    if (tipo && !normalizar(op.tipo).includes(tipo)) return false;
+    if (escolaridade && !normalizar(op.escolaridade).includes(escolaridade)) return false;
 
     if (minimo !== null || maximo !== null) {
-      const salario = salarioMinimo(oportunidade.salario);
+      const salario = salarioNumerico(op.salario);
       if (salario === null || (minimo !== null && salario < minimo) ||
           (maximo !== null && salario > maximo)) return false;
     }
@@ -66,48 +108,9 @@ function filtrarPorPesquisa(oportunidades, filtros) {
   });
 }
 
-function filtrarPorUsuario(oportunidades, usuario) {
-  const tipo = {
-    concurso: 'concurso',
-    trilhas: 'trilhas de futuro',
-    curso: 'curso gratuito',
-    bolsa: 'bolsa/capacitacao'
-  }[normalizar(usuario.tipo)];
-
-  return oportunidades.filter((oportunidade) => {
-    if (tipo && !normalizar(oportunidade.tipo).includes(tipo)) return false;
-
-    const escolaridade = normalizar(usuario.escolaridade);
-    if (escolaridade && !normalizar(oportunidade.escolaridade).includes(escolaridade)) return false;
-
-    const area = String(usuario.area || '').trim();
-    if (area) {
-      const termos = area.split(/[,;|]/).map(normalizar).filter(Boolean);
-      const texto = normalizar(oportunidade.titulo);
-      if (termos.length && !termos.some((termo) => texto.includes(termo))) return false;
-    }
-
-    if (!dentroDaFaixa(oportunidade.salario, usuario.faixa_salarial)) return false;
-
-    const cidade = normalizar(usuario.cidade);
-    if (cidade && cidade !== 'mg') {
-      const texto = normalizar(`${oportunidade.cidade} ${oportunidade.titulo}`);
-      if (!texto.includes(cidade)) return false;
-    }
-
-    const regiao = normalizar(usuario.regiao);
-    if (regiao) {
-      const texto = normalizar(`${oportunidade.cidade} ${oportunidade.titulo}`);
-      if (!texto.includes(regiao)) return false;
-    }
-
-    return true;
-  });
-}
-
 // Listar oportunidades com filtros
 router.get('/', (req, res) => {
-  const { cidade, estado, tema, escolaridade, tipo, salarioMin, salarioMax, usuarioId } = req.query;
+  const { cidade, estado, tema, escolaridade, tipo, salarioMin, salarioMax } = req.query;
 
   const uf = String(estado || '').trim();
   if (uf && !/^[a-z]{2}$/i.test(uf)) {
@@ -122,31 +125,13 @@ router.get('/', (req, res) => {
     return res.status(400).json({ erro: 'Informe uma faixa salarial válida.' });
   }
 
-  let sql = 'SELECT * FROM oportunidades WHERE 1=1';
-
-  if (usuarioId !== undefined) {
-    const id = Number(usuarioId);
-    if (!Number.isInteger(id) || id < 1) {
-      return res.status(400).json({ erro: 'ID de usuário inválido.' });
-    }
-
-    try {
-      const usuario = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id);
-      if (!usuario) return res.status(404).json({ erro: 'Usuário não encontrado.' });
-
-      sql += ' ORDER BY criado_em DESC';
-      const oportunidades = db.prepare(sql).all();
-      return res.json(filtrarPorPesquisa(
-        filtrarPorUsuario(oportunidades, usuario),
-        { cidade, estado, tema, escolaridade, tipo, salarioMin, salarioMax }
-      ));
-    } catch (err) {
-      console.error('Erro ao buscar oportunidades personalizadas:', err.message);
-      return res.status(500).json({ erro: 'Não foi possível buscar as oportunidades.' });
-    }
-  }
-
-  sql += ' ORDER BY criado_em DESC';
+  // Esconde concursos com inscrição já encerrada (mesmo que o scraper não tenha rodado hoje)
+  // e mostra primeiro os que encerram mais cedo.
+  const sql = `
+    SELECT * FROM oportunidades
+    WHERE prazo_iso IS NULL OR prazo_iso >= date('now', 'localtime')
+    ORDER BY prazo_iso IS NULL, prazo_iso ASC, criado_em DESC
+  `;
 
   try {
     const rows = db.prepare(sql).all();
@@ -178,12 +163,12 @@ router.post('/', (req, res) => {
   try {
     const stmt = db.prepare(`
       INSERT OR IGNORE INTO oportunidades
-      (titulo, orgao, cidade, vagas, salario, escolaridade, prazo, data_abertura, link_oficial, tipo, fonte)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (titulo, orgao, cidade, vagas, salario, escolaridade, prazo, prazo_iso, data_abertura, link_oficial, tipo, fonte)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const result = stmt.run(
       titulo, orgao, cidade, vagas, salario,
-      escolaridade, prazo, data_abertura,
+      escolaridade, prazo, prazoParaISO(prazo), data_abertura,
       link_oficial, tipo, fonte
     );
     res.json({ id: result.lastInsertRowid, mensagem: 'Oportunidade salva!' });
@@ -193,3 +178,4 @@ router.post('/', (req, res) => {
 });
 
 module.exports = router;
+module.exports.filtrarPorPesquisa = filtrarPorPesquisa; // exportado para testes

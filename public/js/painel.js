@@ -1,49 +1,30 @@
 const formPesquisa = document.getElementById('form-pesquisa');
-const campoCidade = document.getElementById('filtro-cidade');
-const campoTema = document.getElementById('filtro-tema');
-const campoTipo = document.getElementById('filtro-tipo');
-const campoEscolaridade = document.getElementById('filtro-escolaridade');
-const campoSalarioMin = document.getElementById('filtro-salario-min');
-const campoSalarioMax = document.getElementById('filtro-salario-max');
 
-async function carregarPerfil() {
+async function validarAcesso() {
   const perfil = document.getElementById('perfil-atual');
   const usuarioId = localStorage.getItem('radarUsuarioId');
 
-  if (!usuarioId) return;
+  if (!usuarioId) {
+    window.location.replace('/cadastro.html');
+    return false;
+  }
 
   try {
     const res = await fetch(`/api/usuarios/${encodeURIComponent(usuarioId)}`);
     if (res.status === 404) {
       localStorage.removeItem('radarUsuarioId');
-      return;
+      window.location.replace('/cadastro.html');
+      return false;
     }
     if (!res.ok) throw new Error(`Erro ao carregar cadastro: HTTP ${res.status}`);
 
     const usuario = await res.json();
-    perfil.textContent = `Perfil: ${usuario.nome}. Você pode alterar os filtros da pesquisa.`;
-    campoCidade.value = usuario.cidade || '';
-    campoTema.value = usuario.area || '';
-    campoTipo.value = {
-      concurso: 'Concurso',
-      curso: 'Curso Gratuito',
-      trilhas: 'Trilhas de Futuro',
-      bolsa: 'Bolsa'
-    }[usuario.tipo] || '';
-    campoEscolaridade.value = {
-      fundamental: 'Fundamental',
-      medio: 'Médio',
-      superior: 'Superior'
-    }[usuario.escolaridade] || '';
-
-    const faixa = String(usuario.faixa_salarial || '').match(/\d+(?:[.,]\d+)?/g);
-    if (faixa) {
-      campoSalarioMin.value = faixa[0].replace(',', '.');
-      if (faixa[1]) campoSalarioMax.value = faixa[1].replace(',', '.');
-    }
+    perfil.textContent = `Olá, ${usuario.nome}. Configure a pesquisa pelos filtros abaixo.`;
+    return true;
   } catch (err) {
-    console.error('Não foi possível carregar o perfil:', err);
-    perfil.textContent = 'Não foi possível carregar as preferências salvas. Você ainda pode pesquisar manualmente.';
+    console.error('Não foi possível validar o acesso ao painel:', err);
+    perfil.textContent = 'Não foi possível validar seu acesso. Tente novamente.';
+    return false;
   }
 }
 
@@ -125,4 +106,11 @@ document.getElementById('limpar-pesquisa').addEventListener('click', () => {
   carregarOportunidades();
 });
 
-carregarPerfil().then(() => carregarOportunidades());
+document.getElementById('sair-painel').addEventListener('click', () => {
+  localStorage.removeItem('radarUsuarioId');
+  window.location.replace('/cadastro.html');
+});
+
+validarAcesso().then((temAcesso) => {
+  if (temAcesso) carregarOportunidades();
+});

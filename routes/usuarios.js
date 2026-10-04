@@ -3,9 +3,7 @@ const router = express.Router();
 const db = require('../database/db');
 
 router.post('/', (req, res) => {
-  const {
-    nome, email, cidade, regiao, escolaridade, area, tipo, faixa_salarial
-  } = req.body || {};
+  const { nome, email } = req.body || {};
   const nomeNormalizado = typeof nome === 'string' ? nome.trim() : '';
   const emailNormalizado = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
@@ -18,14 +16,15 @@ router.post('/', (req, res) => {
   }
 
   try {
+    const existente = db.prepare('SELECT id FROM usuarios WHERE email = ?').get(emailNormalizado);
+    if (existente) {
+      return res.json({ id: existente.id, mensagem: 'Acesso liberado.' });
+    }
+
     const stmt = db.prepare(
-      `INSERT INTO usuarios (nome, email, cidade, regiao, escolaridade, area, tipo, faixa_salarial)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      'INSERT INTO usuarios (nome, email) VALUES (?, ?)'
     );
-    const result = stmt.run(
-      nomeNormalizado, emailNormalizado, cidade ?? null, regiao ?? null,
-      escolaridade ?? null, area ?? null, tipo ?? null, faixa_salarial ?? null
-    );
+    const result = stmt.run(nomeNormalizado, emailNormalizado);
     res.json({ id: result.lastInsertRowid, mensagem: 'Usuário cadastrado!' });
   } catch (err) {
     if (err.errcode === 2067) {
@@ -54,7 +53,7 @@ router.get('/:id', (req, res) => {
 
   try {
     const usuario = db.prepare(
-      'SELECT id, nome, cidade, regiao, escolaridade, area, tipo, faixa_salarial FROM usuarios WHERE id = ?'
+      'SELECT id, nome FROM usuarios WHERE id = ?'
     ).get(id);
     if (!usuario) return res.status(404).json({ erro: 'Usuário não encontrado.' });
     res.json(usuario);

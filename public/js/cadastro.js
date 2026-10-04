@@ -19,7 +19,7 @@ document.getElementById('form-cadastro').addEventListener('submit', async (e) =>
 
     mensagem.textContent = json.mensagem || 'Usuário cadastrado!';
     localStorage.setItem('radarUsuarioId', String(json.id));
-    form.reset();
+    window.location.assign('/painel.html');
   } catch (err) {
     document.getElementById('msg').textContent = 'Erro ao cadastrar.';
     console.error('Erro ao enviar cadastro:', err);

@@ -52,6 +52,30 @@ db.exec(`
   )
 `);
 
+// --- Migrações (seguras para rodar várias vezes; não apagam dados) ---
+function garantirColuna(tabela, coluna, tipo) {
+  const colunas = db.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name);
+  if (!colunas.includes(coluna)) {
+    db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+  }
+}
+
+// prazo_iso: data no formato AAAA-MM-DD (permite ordenar e filtrar por data)
+garantirColuna('oportunidades', 'prazo_iso', 'TEXT');
+// municipio: nome do município quando dá para extrair do título
+garantirColuna('oportunidades', 'municipio', 'TEXT');
+
+// Preenche prazo_iso nos registros antigos (prazo no formato DD/MM/AAAA)
+db.exec(`
+  UPDATE oportunidades
+  SET prazo_iso = substr(prazo, 7, 4) || '-' || substr(prazo, 4, 2) || '-' || substr(prazo, 1, 2)
+  WHERE prazo_iso IS NULL
+    AND prazo GLOB '[0-9][0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]'
+`);
+
+db.exec('CREATE INDEX IF NOT EXISTS idx_oportunidades_prazo ON oportunidades(prazo_iso)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_oportunidades_estado ON oportunidades(cidade)');
+
 console.log('✅ Banco de dados pronto (SQLite nativo)');
 
 module.exports = db;
