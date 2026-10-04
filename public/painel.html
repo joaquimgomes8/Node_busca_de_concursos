@@ -15,8 +15,49 @@
   </header>
 
   <main>
-    <h2>Suas oportunidades</h2>
-    <div id="lista-oportunidades"></div>
+    <h2>Pesquisar oportunidades</h2>
+    <form id="form-pesquisa" class="filtros-busca">
+      <label for="filtro-cidade">Cidade</label>
+      <input id="filtro-cidade" name="cidade" type="search" placeholder="Ex.: Belo Horizonte" />
+
+      <label for="filtro-estado">Estado (UF)</label>
+      <input id="filtro-estado" name="estado" type="text" maxlength="2" placeholder="Ex.: MG" />
+
+      <label for="filtro-tema">Tema, cargo ou órgão</label>
+      <input id="filtro-tema" name="tema" type="search" placeholder="Ex.: professor, saúde, polícia" />
+
+      <label for="filtro-tipo">Tipo de oportunidade</label>
+      <select id="filtro-tipo" name="tipo">
+        <option value="">Todos</option>
+        <option value="Concurso">Concurso</option>
+        <option value="Curso Gratuito">Curso gratuito</option>
+        <option value="Trilhas de Futuro">Trilhas de Futuro</option>
+        <option value="Bolsa">Bolsa/capacitação</option>
+      </select>
+
+      <label for="filtro-escolaridade">Escolaridade</label>
+      <select id="filtro-escolaridade" name="escolaridade">
+        <option value="">Todas</option>
+        <option value="Fundamental">Fundamental</option>
+        <option value="Médio">Médio</option>
+        <option value="Técnico">Técnico</option>
+        <option value="Superior">Superior</option>
+      </select>
+
+      <label for="filtro-salario-min">Salário mínimo (R$)</label>
+      <input id="filtro-salario-min" name="salarioMin" type="number" min="0" step="0.01" placeholder="Ex.: 2000" />
+
+      <label for="filtro-salario-max">Salário máximo (R$)</label>
+      <input id="filtro-salario-max" name="salarioMax" type="number" min="0" step="0.01" placeholder="Ex.: 8000" />
+
+      <div class="acoes-busca">
+        <button type="submit">Pesquisar</button>
+        <button id="limpar-pesquisa" type="button">Limpar filtros</button>
+      </div>
+    </form>
+    <p class="aviso-fontes">A fonte de concursos configurada atualmente reúne oportunidades de Minas Gerais.</p>
+    <p id="perfil-atual" role="status"></p>
+    <div id="lista-oportunidades" aria-live="polite"></div>
   </main>
 
   <script src="/js/painel.js"></script>

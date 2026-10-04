@@ -46,4 +46,22 @@ router.get('/', (req, res) => {
   }
 });
 
+router.get('/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    return res.status(400).json({ erro: 'ID de usuário inválido.' });
+  }
+
+  try {
+    const usuario = db.prepare(
+      'SELECT id, nome, cidade, regiao, escolaridade, area, tipo, faixa_salarial FROM usuarios WHERE id = ?'
+    ).get(id);
+    if (!usuario) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+    res.json(usuario);
+  } catch (err) {
+    console.error('Erro ao buscar usuário:', err.message);
+    res.status(500).json({ erro: 'Não foi possível carregar o usuário.' });
+  }
+});
+
 module.exports = router;

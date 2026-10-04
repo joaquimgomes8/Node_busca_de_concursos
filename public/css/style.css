@@ -63,6 +63,45 @@ form {
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
 
+.filtros-busca {
+  margin: 20px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 16px;
+}
+
+.filtros-busca label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.filtros-busca input,
+.filtros-busca select {
+  width: 100%;
+}
+
+.acoes-busca {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.acoes-busca button[type="button"] {
+  background: #5c6670;
+}
+
+.acoes-busca button[type="button"]:hover {
+  background: #434b52;
+}
+
+.aviso-fontes {
+  margin: 12px 0;
+  color: #555;
+  font-size: 14px;
+}
+
 input, select, button {
   padding: 10px;
   border-radius: 6px;
@@ -93,6 +132,12 @@ button:hover {
 .card.novo { border-left-color: #00b894; }
 .card.terminando { border-left-color: #e74c3c; }
 .card.breve { border-left-color: #f1c40f; }
+
+@media (max-width: 600px) {
+  .filtros-busca {
+    grid-template-columns: 1fr;
+  }
+}
 
 footer {
   text-align: center;

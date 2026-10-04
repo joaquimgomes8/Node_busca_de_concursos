@@ -35,8 +35,13 @@ async function buscarOportunidades() {
 
       const inserir = db.prepare(`
         INSERT OR IGNORE INTO oportunidades
-        (titulo, orgao, cidade, vagas, salario, prazo, link_oficial, tipo, fonte)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (titulo, orgao, cidade, vagas, salario, escolaridade, prazo, link_oficial, tipo, fonte)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const atualizar = db.prepare(`
+        UPDATE oportunidades
+        SET vagas = ?, salario = ?, escolaridade = ?, prazo = ?
+        WHERE link_oficial = ?
       `);
       const removerExpirados = db.prepare(`
         DELETE FROM oportunidades
@@ -61,15 +66,20 @@ async function buscarOportunidades() {
         const linkCompleto = new URL(link, fonte.url).href;
         const vagas = linha.find('.numero_vagas').text().trim();
         const salario = linha.find('.sal_max').text().trim();
+        const escolaridade = linha.find('.vagas').text().trim().replace(/^Nível:\s*/i, '');
         const prazo = linha.find('.inscricao_fim').text().trim();
 
         if (prazoExpirado(prazo)) return;
 
         const resultado = inserir.run(
-          titulo, null, 'MG', vagas, salario,
+          titulo, null, 'MG', vagas, salario, escolaridade,
           prazo, linkCompleto, fonte.tipo, fonte.nome
         );
-        importados += resultado.changes;
+        if (resultado.changes) {
+          importados += resultado.changes;
+        } else {
+          atualizar.run(vagas, salario, escolaridade, prazo, linkCompleto);
+        }
       });
 
       const expirados = removerExpirados.run(fonte.nome, fonte.tipo, dataHoje).changes;
