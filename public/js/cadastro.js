@@ -1,27 +1,43 @@
-document.getElementById('form-cadastro').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const form = e.target;
+const formCadastro = document.getElementById('form-cadastro');
+const formLogin = document.getElementById('form-login');
+const mensagem = document.getElementById('msg');
+const titulo = document.getElementById('titulo-acesso');
+
+function mostrarFormulario(tipo) {
+  const cadastroAtivo = tipo === 'cadastro';
+  formCadastro.hidden = !cadastroAtivo;
+  formLogin.hidden = cadastroAtivo;
+  titulo.textContent = cadastroAtivo ? 'Crie sua conta' : 'Acesse sua conta';
+  mensagem.textContent = '';
+}
+
+async function enviarAcesso(event, endpoint) {
+  event.preventDefault();
+  const form = event.currentTarget;
   const dados = Object.fromEntries(new FormData(form));
 
   try {
-    const res = await fetch('/api/usuarios', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(dados)
     });
     const json = await res.json();
-    const mensagem = document.getElementById('msg');
 
     if (!res.ok) {
-      mensagem.textContent = json.erro || 'Não foi possível cadastrar o usuário.';
+      mensagem.textContent = json.erro || 'Não foi possível autenticar.';
       return;
     }
 
-    mensagem.textContent = json.mensagem || 'Usuário cadastrado!';
-    localStorage.setItem('radarUsuarioId', String(json.id));
+    localStorage.setItem('radarToken', json.token);
     window.location.assign('/painel.html');
   } catch (err) {
-    document.getElementById('msg').textContent = 'Erro ao cadastrar.';
-    console.error('Erro ao enviar cadastro:', err);
+    mensagem.textContent = 'Não foi possível conectar ao servidor. Tente novamente.';
+    console.error('Erro ao autenticar usuário:', err);
   }
-});
+}
+
+formCadastro.addEventListener('submit', (event) => enviarAcesso(event, '/api/usuarios'));
+formLogin.addEventListener('submit', (event) => enviarAcesso(event, '/api/usuarios/login'));
+document.getElementById('mostrar-login').addEventListener('click', () => mostrarFormulario('login'));
+document.getElementById('mostrar-cadastro').addEventListener('click', () => mostrarFormulario('cadastro'));

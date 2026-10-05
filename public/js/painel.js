@@ -1,25 +1,36 @@
 const formPesquisa = document.getElementById('form-pesquisa');
+const perfil = document.getElementById('perfil-atual');
+
+function requisicaoAutenticada(url, opcoes = {}) {
+  const token = localStorage.getItem('radarToken');
+  const headers = new Headers(opcoes.headers || {});
+  headers.set('Authorization', `Bearer ${token}`);
+  return fetch(url, { ...opcoes, headers });
+}
 
 async function validarAcesso() {
-  const perfil = document.getElementById('perfil-atual');
-  const usuarioId = localStorage.getItem('radarUsuarioId');
+  const token = localStorage.getItem('radarToken');
 
-  if (!usuarioId) {
+  if (!token) {
     window.location.replace('/cadastro.html');
     return false;
   }
 
   try {
-    const res = await fetch(`/api/usuarios/${encodeURIComponent(usuarioId)}`);
-    if (res.status === 404) {
-      localStorage.removeItem('radarUsuarioId');
+    const res = await requisicaoAutenticada('/api/usuarios/me');
+    if (res.status === 401 || res.status === 404) {
+      localStorage.removeItem('radarToken');
       window.location.replace('/cadastro.html');
       return false;
     }
     if (!res.ok) throw new Error(`Erro ao carregar cadastro: HTTP ${res.status}`);
 
     const usuario = await res.json();
-    perfil.textContent = `Olá, ${usuario.nome}. Configure a pesquisa pelos filtros abaixo.`;
+    perfil.textContent = `Olá, ${usuario.nome}. Configure suas preferências de busca.`;
+    Object.entries(usuario.preferencias).forEach(([chave, valor]) => {
+      const campo = formPesquisa.elements.namedItem(chave);
+      if (campo) campo.value = valor;
+    });
     return true;
   } catch (err) {
     console.error('Não foi possível validar o acesso ao painel:', err);
@@ -32,7 +43,6 @@ async function carregarOportunidades(event) {
   if (event) event.preventDefault();
 
   const container = document.getElementById('lista-oportunidades');
-  const perfil = document.getElementById('perfil-atual');
   const parametros = new URLSearchParams();
 
   new FormData(formPesquisa).forEach((valor, chave) => {
@@ -100,15 +110,54 @@ async function carregarOportunidades(event) {
   }
 }
 
+async function salvarPreferencias() {
+  const botao = document.getElementById('salvar-preferencias');
+  botao.disabled = true;
+
+  const preferencias = Object.fromEntries(new FormData(formPesquisa));
+  try {
+    const res = await requisicaoAutenticada('/api/usuarios/preferencias', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(preferencias)
+    });
+    const json = await res.json();
+    if (res.status === 401) {
+      localStorage.removeItem('radarToken');
+      window.location.replace('/cadastro.html');
+      return;
+    }
+    if (!res.ok) throw new Error(json.erro || `Erro HTTP ${res.status}`);
+
+    perfil.textContent = json.mensagem;
+  } catch (err) {
+    console.error('Não foi possível salvar as preferências:', err);
+    perfil.textContent = err.message || 'Não foi possível salvar suas preferências. Tente novamente.';
+  } finally {
+    botao.disabled = false;
+  }
+}
+
 formPesquisa.addEventListener('submit', carregarOportunidades);
+document.getElementById('salvar-preferencias').addEventListener('click', salvarPreferencias);
 document.getElementById('limpar-pesquisa').addEventListener('click', () => {
   formPesquisa.reset();
   carregarOportunidades();
 });
 
 document.getElementById('sair-painel').addEventListener('click', () => {
-  localStorage.removeItem('radarUsuarioId');
-  window.location.replace('/cadastro.html');
+  const token = localStorage.getItem('radarToken');
+  localStorage.removeItem('radarToken');
+  if (!token) {
+    window.location.replace('/cadastro.html');
+    return;
+  }
+
+  fetch('/api/usuarios/sessao', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  }).catch((err) => console.error('Não foi possível encerrar a sessão no servidor:', err))
+    .finally(() => window.location.replace('/cadastro.html'));
 });
 
 validarAcesso().then((temAcesso) => {

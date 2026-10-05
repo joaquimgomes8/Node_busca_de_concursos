@@ -15,7 +15,8 @@
   </header>
 
   <main>
-    <h2>Pesquisar oportunidades</h2>
+    <h2>Preferências de busca por concursos</h2>
+    <p>Defina os filtros que deseja usar e salve suas preferências. Você poderá alterá-las quando quiser.</p>
     <form id="form-pesquisa" class="filtros-busca">
       <label for="filtro-cidade">Cidade</label>
       <input id="filtro-cidade" name="cidade" type="search" placeholder="Ex.: Belo Horizonte" />
@@ -51,11 +52,12 @@
       <input id="filtro-salario-max" name="salarioMax" type="number" min="0" step="0.01" placeholder="Ex.: 8000" />
 
       <div class="acoes-busca">
+        <button id="salvar-preferencias" type="button">Salvar preferências</button>
         <button type="submit">Pesquisar</button>
         <button id="limpar-pesquisa" type="button">Limpar filtros</button>
       </div>
     </form>
-    <p class="aviso-fontes">Os filtros abaixo definem a pesquisa e não alteram o cadastro. Os resultados dependem da disponibilidade da fonte de concursos.</p>
+    <p class="aviso-fontes">Os resultados dependem da disponibilidade da fonte de concursos.</p>
     <p id="perfil-atual" role="status"></p>
     <div id="lista-oportunidades" aria-live="polite"></div>
   </main>

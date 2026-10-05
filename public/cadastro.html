@@ -15,14 +15,22 @@
   </header>
 
   <main>
-    <h2>Cadastro / acesso ao painel</h2>
+    <h2 id="titulo-acesso">Crie sua conta</h2>
     <form id="form-cadastro">
-      <label>Nome: <input type="text" name="nome" required /></label>
-      <label>E-mail: <input type="email" name="email" required /></label>
-      <button type="submit">Cadastrar e acessar</button>
+      <label>Nome (opcional): <input type="text" name="nome" maxlength="100" autocomplete="name" /></label>
+      <label>E-mail: <input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
+      <label>Senha (mínimo de 8 caracteres): <input type="password" name="senha" minlength="8" maxlength="128" autocomplete="new-password" required /></label>
+      <button type="submit">Cadastrar</button>
+      <button id="mostrar-login" type="button" class="botao-secundario">Já tenho cadastro — entrar</button>
+    </form>
+    <form id="form-login" hidden>
+      <label>E-mail: <input type="email" name="email" maxlength="254" autocomplete="email" required /></label>
+      <label>Senha: <input type="password" name="senha" maxlength="128" autocomplete="current-password" required /></label>
+      <button type="submit">Entrar</button>
+      <button id="mostrar-cadastro" type="button" class="botao-secundario">Criar uma conta</button>
     </form>
     <p id="msg" role="status"></p>
-    <p class="aviso-fontes">Acesso simples neste navegador, sem senha. As pesquisas são configuradas no painel.</p>
+    <p class="aviso-fontes">Depois de entrar, configure e salve suas preferências de busca no painel.</p>
   </main>
 
   <script src="/js/cadastro.js"></script>

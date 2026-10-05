@@ -10,12 +10,15 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL,
     email TEXT UNIQUE NOT NULL,
+    password_hash TEXT,
     cidade TEXT,
     regiao TEXT,
     escolaridade TEXT,
     area TEXT,
     tipo TEXT,
     faixa_salarial TEXT,
+    salario_min REAL,
+    salario_max REAL,
     criado_em DATETIME DEFAULT CURRENT_TIMESTAMP
   )
 `);
@@ -64,6 +67,18 @@ function garantirColuna(tabela, coluna, tipo) {
 garantirColuna('oportunidades', 'prazo_iso', 'TEXT');
 // municipio: nome do município quando dá para extrair do título
 garantirColuna('oportunidades', 'municipio', 'TEXT');
+garantirColuna('usuarios', 'password_hash', 'TEXT');
+garantirColuna('usuarios', 'salario_min', 'REAL');
+garantirColuna('usuarios', 'salario_max', 'REAL');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS sessoes (
+    token_hash TEXT PRIMARY KEY,
+    usuario_id INTEGER NOT NULL,
+    expira_em DATETIME NOT NULL,
+    FOREIGN KEY(usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+  )
+`);
 
 // Preenche prazo_iso nos registros antigos (prazo no formato DD/MM/AAAA)
 db.exec(`

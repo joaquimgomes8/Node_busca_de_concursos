@@ -96,6 +96,18 @@ form {
   background: #434b52;
 }
 
+.botao-secundario {
+  background: #5c6670;
+}
+
+.botao-secundario:hover {
+  background: #434b52;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 .aviso-fontes {
   margin: 12px 0;
   color: #555;
