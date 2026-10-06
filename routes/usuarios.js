@@ -220,6 +220,9 @@ router.put('/preferencias', (req, res) => {
   const camposTexto = ['cidade', 'estado', 'tema', 'tipo', 'escolaridade'];
   const filtros = {};
 
+  // O painel não envia mais o campo "tipo" (só existem concursos): se faltar, assume vazio.
+  if (entrada.tipo === undefined || entrada.tipo === null) entrada.tipo = '';
+
   for (const campo of camposTexto) {
     if (typeof entrada[campo] !== 'string') {
       return res.status(400).json({ erro: `O campo ${campo} deve ser um texto.` });
