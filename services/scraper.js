@@ -69,17 +69,55 @@ function prazoParaISO(prazo) {
   return `${ano}-${mes}-${dia}`;
 }
 
-// Heurística: tenta separar órgão e município a partir do título.
-// Ex.: "Prefeitura de Uberlândia - MG" -> orgao "Prefeitura de Uberlândia", municipio "Uberlândia"
-function extrairLocal(titulo, uf) {
-  const orgao = titulo
-    .replace(new RegExp(`\\s*[-/(]\\s*${uf}\\)?\\s*$`), '')
-    .trim();
+// Os títulos do Ache são manchetes ("Prefeitura de Rubelita-MG abre 202 vagas..."),
+// então o órgão e o município são extraídos por padrões; quando nenhum padrão serve,
+// os campos ficam vazios (melhor vazio do que a manchete inteira).
+const SIGLAS_IGNORADAS = new Set(['CONCURSO', 'EDITAL', 'PROCESSO', 'SELETIVO', 'VAGAS', 'ABRE']);
 
-  const m = orgao.match(
-    /^(?:prefeitura(?:\s+municipal)?|c[aâ]mara(?:\s+municipal)?|c[aâ]mara\s+de\s+vereadores)\s+d[eao]s?\s+(.+)$/i
+function extrairLocal(titulo) {
+  const ehUF = (texto) => SIGLAS_ESTADOS.includes(texto);
+
+  // 1) "Prefeitura de Lagoa Santa-MG ...", "Câmara Municipal de Jacuí-MG ..."
+  let m = titulo.match(
+    /\b(prefeitura|c[aâ]mara)(\s+municipal)?\s+d[eao]s?\s+(.+?)\s*[-–/]\s*([A-Z]{2})\b/i
   );
-  return { orgao: orgao || null, municipio: m ? m[1].trim() : null };
+  if (m && ehUF(m[4])) {
+    const nome = m[3].trim();
+    const tipo = /^pref/i.test(m[1]) ? 'Prefeitura' : 'Câmara';
+    return { orgao: `${tipo}${m[2] ? ' Municipal' : ''} de ${nome}`, municipio: nome };
+  }
+
+  // 2) "Edital Capinópolis-MG 2026: Câmara Municipal abre ..." / "Concurso UFVJM-MG: ..."
+  m = titulo.match(/^(?:edital|concurso)\s+(?:de\s+|da\s+)?(.+?)\s*[-–]\s*([A-Z]{2})\b/i);
+  if (m && ehUF(m[2])) {
+    let nome = m[1].trim();
+    const comPrefeitura = /prefeitura/i.test(nome);
+    const comCamara = /c[aâ]mara/i.test(nome);
+    // remove palavras de cabeçalho que vieram coladas no nome
+    nome = nome
+      .replace(/^(?:concurso|edital)\s+/i, '')
+      .replace(/^(?:prefeitura|c[aâ]mara)(?:\s+municipal)?(?:\s+d[eao]s?)?\s+/i, '')
+      .trim();
+
+    // Instituições (siglas, fundações, consórcios...) não são município
+    if (/^[A-Z0-9]{2,10}$/.test(nome) || /^(?:funda[cç][aã]o|instituto|cons[oó]rcio|universidade|autarquia)\b/i.test(nome)) {
+      return { orgao: nome, municipio: null };
+    }
+    // "SAAEB de Brotas", "EMDURB de Bauru": órgão = nome completo, município = depois do "de"
+    const sigla = nome.match(/^[A-Z]{3,}\s+d[eao]s?\s+(.+)$/);
+    if (sigla) return { orgao: nome, municipio: sigla[1] };
+    if (/^[A-Z]{3,}\b/.test(nome)) return { orgao: nome, municipio: null }; // "IPAM Caxias do Sul"
+
+    const tipo = comPrefeitura || /prefeitura/i.test(titulo) ? 'Prefeitura'
+      : comCamara || /c[aâ]mara/i.test(titulo) ? 'Câmara Municipal' : null;
+    return { orgao: tipo ? `${tipo} de ${nome}` : null, municipio: nome };
+  }
+
+  // 3) Sigla no começo: "UFV-MG abre...", "Concurso UFMG 2026 ...", "IFMG ..."
+  m = titulo.replace(/^concurso\s+/i, '').match(/^([A-Z][A-Z0-9]{1,9})\b/);
+  if (m && !SIGLAS_IGNORADAS.has(m[1])) return { orgao: m[1], municipio: null };
+
+  return { orgao: null, municipio: null };
 }
 
 async function buscarOportunidades() {
@@ -125,7 +163,7 @@ async function buscarOportunidades() {
         if (!estado) { descartados.semEstado++; return; }
         if (prazoExpirado(prazo)) { descartados.expirado++; return; }
 
-        const { orgao, municipio } = extrairLocal(titulo, estado);
+        const { orgao, municipio } = extrairLocal(titulo);
 
         itensPorLink.set(linkCompleto, {
           titulo, orgao, municipio, estado, vagas, salario, escolaridade,
@@ -196,4 +234,4 @@ async function buscarOportunidades() {
   }
 }
 
-module.exports = { buscarOportunidades };
+module.exports = { buscarOportunidades, extrairLocal };

@@ -1,4 +1,5 @@
 const express = require('express');
+const { timingSafeEqual } = require('node:crypto');
 const router = express.Router();
 const db = require('../database/db');
 
@@ -137,6 +138,7 @@ router.get('/', (req, res) => {
     const rows = db.prepare(sql).all();
     res.json(filtrarPorPesquisa(rows, { cidade, estado, tema, escolaridade, tipo, salarioMin, salarioMax }));
   } catch (err) {
+    console.error('Erro ao listar oportunidades:', err);
     res.status(500).json({ erro: err.message });
   }
 });
@@ -152,13 +154,31 @@ router.get('/:id', (req, res) => {
   }
 });
 
+// Só quem conhece a ADMIN_KEY (definida no .env do servidor) pode inserir manualmente.
+// Sem ADMIN_KEY configurada, a rota fica desligada.
+function exigirChaveAdmin(req, res, next) {
+  const chave = process.env.ADMIN_KEY;
+  if (!chave) return res.status(403).json({ erro: 'Rota desativada: defina ADMIN_KEY no servidor.' });
+
+  const enviada = Buffer.from(String(req.get('x-admin-key') || ''));
+  const esperada = Buffer.from(chave);
+  if (enviada.length !== esperada.length || !timingSafeEqual(enviada, esperada)) {
+    return res.status(401).json({ erro: 'Chave inválida.' });
+  }
+  next();
+}
+
 // (Opcional) Rota manual para inserir oportunidade — útil para testes
-router.post('/', (req, res) => {
+router.post('/', exigirChaveAdmin, (req, res) => {
   const {
     titulo, orgao, cidade, vagas, salario,
     escolaridade, prazo, data_abertura,
     link_oficial, tipo, fonte
   } = req.body;
+
+  if (!titulo || typeof titulo !== 'string') {
+    return res.status(400).json({ erro: 'Informe o título.' });
+  }
 
   try {
     const stmt = db.prepare(`
@@ -166,11 +186,12 @@ router.post('/', (req, res) => {
       (titulo, orgao, cidade, vagas, salario, escolaridade, prazo, prazo_iso, data_abertura, link_oficial, tipo, fonte)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const result = stmt.run(
+    // node:sqlite não aceita undefined: campos omitidos viram NULL
+    const result = stmt.run(...[
       titulo, orgao, cidade, vagas, salario,
       escolaridade, prazo, prazoParaISO(prazo), data_abertura,
       link_oficial, tipo, fonte
-    );
+    ].map((valor) => valor ?? null));
     res.json({ id: result.lastInsertRowid, mensagem: 'Oportunidade salva!' });
   } catch (err) {
     res.status(400).json({ erro: err.message });

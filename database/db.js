@@ -70,6 +70,9 @@ garantirColuna('oportunidades', 'municipio', 'TEXT');
 garantirColuna('usuarios', 'password_hash', 'TEXT');
 garantirColuna('usuarios', 'salario_min', 'REAL');
 garantirColuna('usuarios', 'salario_max', 'REAL');
+// alertas por e-mail: o usuário precisa ligar (opt-in) e tem um token próprio para se descadastrar
+garantirColuna('usuarios', 'alertas_email', 'INTEGER DEFAULT 0');
+garantirColuna('usuarios', 'token_descadastro', 'TEXT');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS sessoes (
@@ -90,6 +93,9 @@ db.exec(`
 
 db.exec('CREATE INDEX IF NOT EXISTS idx_oportunidades_prazo ON oportunidades(prazo_iso)');
 db.exec('CREATE INDEX IF NOT EXISTS idx_oportunidades_estado ON oportunidades(cidade)');
+// Um alerta por usuário e concurso (impede e-mails repetidos)
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_alertas_usuario_oportunidade ON alertas(usuario_id, oportunidade_id)');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_token_descadastro ON usuarios(token_descadastro)');
 
 console.log('✅ Banco de dados pronto (SQLite nativo)');
 

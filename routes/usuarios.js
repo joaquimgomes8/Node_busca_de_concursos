@@ -2,10 +2,12 @@ const express = require('express');
 const { randomBytes, scrypt, timingSafeEqual, createHash } = require('node:crypto');
 const { promisify } = require('node:util');
 const db = require('../database/db');
+const { marcarComoVistas, obterTokenDescadastro } = require('../services/alertas');
 
 const router = express.Router();
 const scryptAsync = promisify(scrypt);
-const TIPOS = new Set(['', 'Concurso', 'Curso Gratuito', 'Trilhas de Futuro', 'Bolsa']);
+// O scraper só gera concursos; outros tipos só voltam quando houver fonte para eles.
+const TIPOS = new Set(['', 'Concurso']);
 const ESCOLARIDADES = new Set(['', 'Fundamental', 'Médio', 'Técnico', 'Superior']);
 
 function preferenciasDoUsuario(usuario) {
@@ -16,7 +18,8 @@ function preferenciasDoUsuario(usuario) {
     tipo: usuario.tipo || '',
     escolaridade: usuario.escolaridade || '',
     salarioMin: usuario.salario_min ?? '',
-    salarioMax: usuario.salario_max ?? ''
+    salarioMax: usuario.salario_max ?? '',
+    alertasEmail: Boolean(usuario.alertas_email)
   };
 }
 
@@ -148,12 +151,60 @@ router.post('/login', async (req, res) => {
   }
 });
 
+function paginaSimples(titulo, corpoHtml) {
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${titulo} - Radar de Concursos</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header><h1>📡 Radar de Concursos</h1><nav><a href="/">Início</a></nav></header>
+  <main>${corpoHtml}</main>
+</body>
+</html>`;
+}
+
+const TOKEN_DESCADASTRO = /^[a-f\d]{48}$/i;
+
+// O link do e-mail abre uma página de confirmação (GET não altera nada, para que
+// leitores de e-mail que "pré-visitam" links não descadastrem ninguém sem querer).
+router.get('/descadastrar', (req, res) => {
+  const token = String(req.query.token || '');
+  if (!TOKEN_DESCADASTRO.test(token)) {
+    return res.status(400).type('html').send(paginaSimples('Link inválido', '<h2>Link inválido</h2><p>Este link de descadastro não é válido.</p>'));
+  }
+  res.type('html').send(paginaSimples('Cancelar alertas', `
+    <h2>Cancelar alertas por e-mail</h2>
+    <form method="post" action="/api/usuarios/descadastrar">
+      <input type="hidden" name="token" value="${token}" />
+      <p>Você deixará de receber e-mails com novos concursos.</p>
+      <button type="submit">Confirmar cancelamento</button>
+    </form>`));
+});
+
+router.post('/descadastrar', express.urlencoded({ extended: false, limit: '1kb' }), (req, res) => {
+  const token = String((req.body && req.body.token) || '');
+  if (!TOKEN_DESCADASTRO.test(token)) {
+    return res.status(400).type('html').send(paginaSimples('Link inválido', '<h2>Link inválido</h2>'));
+  }
+  try {
+    db.prepare('UPDATE usuarios SET alertas_email = 0 WHERE token_descadastro = ?').run(token);
+    res.type('html').send(paginaSimples('Alertas cancelados', '<h2>Pronto!</h2><p>Você não receberá mais alertas por e-mail. Para voltar a receber, ative a opção no seu painel.</p>'));
+  } catch (err) {
+    console.error('Erro ao descadastrar alertas:', err.message);
+    res.status(500).type('html').send(paginaSimples('Erro', '<h2>Não foi possível cancelar agora.</h2><p>Tente novamente em instantes.</p>'));
+  }
+});
+
 router.use(autenticar);
 
 router.get('/me', (req, res) => {
   try {
     const usuario = db.prepare(`
-      SELECT id, nome, email, cidade, regiao, escolaridade, area, tipo, salario_min, salario_max
+      SELECT id, nome, email, cidade, regiao, escolaridade, area, tipo, salario_min, salario_max, alertas_email
       FROM usuarios WHERE id = ?
     `).get(req.usuario.id);
     if (!usuario) return res.status(404).json({ erro: 'Usuário não encontrado.' });
@@ -200,6 +251,15 @@ router.put('/preferencias', (req, res) => {
     return numero;
   }
 
+  // alertasEmail é opcional: se não vier, mantém o valor atual
+  let alertasEmail = null;
+  if (entrada.alertasEmail !== undefined) {
+    if (typeof entrada.alertasEmail !== 'boolean') {
+      return res.status(400).json({ erro: 'O campo alertasEmail deve ser verdadeiro ou falso.' });
+    }
+    alertasEmail = entrada.alertasEmail ? 1 : 0;
+  }
+
   let salarioMin;
   let salarioMax;
   try {
@@ -215,13 +275,29 @@ router.put('/preferencias', (req, res) => {
   try {
     db.prepare(`
       UPDATE usuarios
-      SET cidade = ?, regiao = ?, area = ?, tipo = ?, escolaridade = ?, salario_min = ?, salario_max = ?
+      SET cidade = ?, regiao = ?, area = ?, tipo = ?, escolaridade = ?, salario_min = ?, salario_max = ?,
+          alertas_email = COALESCE(?, alertas_email)
       WHERE id = ?
     `).run(
       filtros.cidade, filtros.estado, filtros.tema, filtros.tipo,
-      filtros.escolaridade, salarioMin, salarioMax, req.usuario.id
+      filtros.escolaridade, salarioMin, salarioMax, alertasEmail, req.usuario.id
     );
-    res.json({ mensagem: 'Preferências salvas.', preferencias: { ...filtros, salarioMin, salarioMax } });
+
+    const { alertas_email: alertasLigados } = db.prepare(
+      'SELECT alertas_email FROM usuarios WHERE id = ?'
+    ).get(req.usuario.id);
+
+    if (alertasLigados) {
+      // Garante o link de descadastro e marca como "já visto" o que existe hoje:
+      // o e-mail avisa apenas de concursos NOVOS, não despeja a lista inteira.
+      obterTokenDescadastro(req.usuario.id);
+      marcarComoVistas(req.usuario.id);
+    }
+
+    res.json({
+      mensagem: 'Preferências salvas.',
+      preferencias: { ...filtros, salarioMin, salarioMax, alertasEmail: Boolean(alertasLigados) }
+    });
   } catch (err) {
     console.error('Erro ao salvar preferências:', err.message);
     res.status(500).json({ erro: 'Não foi possível salvar suas preferências.' });

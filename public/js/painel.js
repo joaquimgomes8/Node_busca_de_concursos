@@ -31,12 +31,29 @@ async function validarAcesso() {
       const campo = formPesquisa.elements.namedItem(chave);
       if (campo) campo.value = valor;
     });
+    document.getElementById('alertas-email').checked = Boolean(usuario.preferencias.alertasEmail);
     return true;
   } catch (err) {
     console.error('Não foi possível validar o acesso ao painel:', err);
     perfil.textContent = 'Não foi possível validar seu acesso. Tente novamente.';
     return false;
   }
+}
+
+// Dias entre hoje e o fim das inscrições (prazoIso no formato AAAA-MM-DD)
+function diasRestantes(prazoIso) {
+  const m = String(prazoIso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const fim = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  return Math.round((fim - hoje) / 86400000);
+}
+
+function textoDias(dias) {
+  if (dias <= 0) return 'termina hoje';
+  if (dias === 1) return 'falta 1 dia';
+  return `faltam ${dias} dias`;
 }
 
 async function carregarOportunidades(event) {
@@ -55,7 +72,13 @@ async function carregarOportunidades(event) {
   try {
     const query = parametros.toString();
     const res = await fetch(`/api/oportunidades${query ? `?${query}` : ''}`);
-    if (!res.ok) throw new Error(`Erro HTTP ${res.status}`);
+    if (!res.ok) {
+      let detalhe = '';
+      try { detalhe = (await res.json()).erro || ''; } catch { /* resposta não era JSON */ }
+      const erroHttp = new Error(`erro ${res.status}${detalhe ? `: ${detalhe}` : ''}`);
+      erroHttp.http = res.status;
+      throw erroHttp;
+    }
 
     const lista = await res.json();
     if (!Array.isArray(lista)) throw new Error('A resposta da API não contém uma lista.');
@@ -74,13 +97,18 @@ async function carregarOportunidades(event) {
       titulo.textContent = op.titulo || 'Oportunidade sem título';
       card.appendChild(titulo);
 
+      const dias = diasRestantes(op.prazo_iso);
+      if (dias !== null && dias <= 7) card.classList.add('terminando');
+      else if (dias !== null && dias <= 15) card.classList.add('breve');
+
       [
         ['Estado', op.cidade],
+        ...(op.municipio ? [['Município', op.municipio]] : []),
         ['Fonte', op.fonte],
         ['Vagas', op.vagas],
         ['Salário', op.salario],
         ['Escolaridade', op.escolaridade],
-        ['Prazo', op.prazo]
+        ['Prazo', op.prazo && dias !== null ? `${op.prazo} (${textoDias(dias)})` : op.prazo]
       ].forEach(([label, valor]) => {
         const campo = document.createElement('p');
         const nome = document.createElement('strong');
@@ -105,7 +133,15 @@ async function carregarOportunidades(event) {
     perfil.textContent = `${lista.length} resultado(s) encontrado(s).`;
   } catch (err) {
     console.error('Não foi possível pesquisar oportunidades:', err);
-    perfil.textContent = 'Não foi possível pesquisar. Verifique a conexão e tente novamente.';
+    if (err.http === 429) {
+      perfil.textContent = 'Muitas pesquisas em pouco tempo. Aguarde alguns minutos e tente de novo.';
+    } else if (err.http === 502 || err.http === 503 || err.http === 504) {
+      perfil.textContent = `O servidor está iniciando (${err.message}). Aguarde cerca de 1 minuto e tente de novo.`;
+    } else if (err.http) {
+      perfil.textContent = `Não foi possível pesquisar (${err.message}).`;
+    } else {
+      perfil.textContent = 'Não foi possível pesquisar. Verifique a conexão e tente novamente.';
+    }
     container.replaceChildren();
   }
 }
@@ -115,6 +151,7 @@ async function salvarPreferencias() {
   botao.disabled = true;
 
   const preferencias = Object.fromEntries(new FormData(formPesquisa));
+  preferencias.alertasEmail = document.getElementById('alertas-email').checked;
   try {
     const res = await requisicaoAutenticada('/api/usuarios/preferencias', {
       method: 'PUT',
@@ -129,7 +166,9 @@ async function salvarPreferencias() {
     }
     if (!res.ok) throw new Error(json.erro || `Erro HTTP ${res.status}`);
 
-    perfil.textContent = json.mensagem;
+    perfil.textContent = preferencias.alertasEmail
+      ? `${json.mensagem} Você receberá um e-mail quando surgirem concursos novos para você.`
+      : json.mensagem;
   } catch (err) {
     console.error('Não foi possível salvar as preferências:', err);
     perfil.textContent = err.message || 'Não foi possível salvar suas preferências. Tente novamente.';

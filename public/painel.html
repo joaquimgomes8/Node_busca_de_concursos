@@ -2,12 +2,13 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel - Radar de Concursos</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <header>
-    <h1>📡 Radar de Concursos MG</h1>
+    <h1>📡 Radar de Concursos</h1>
     <nav>
       <a href="/">Início</a>
       <button id="sair-painel" type="button">Sair</button>
@@ -26,15 +27,6 @@
 
       <label for="filtro-tema">Tema, cargo ou órgão</label>
       <input id="filtro-tema" name="tema" type="search" placeholder="Ex.: professor, saúde, polícia" />
-
-      <label for="filtro-tipo">Tipo de oportunidade</label>
-      <select id="filtro-tipo" name="tipo">
-        <option value="">Todos</option>
-        <option value="Concurso">Concurso</option>
-        <option value="Curso Gratuito">Curso gratuito</option>
-        <option value="Trilhas de Futuro">Trilhas de Futuro</option>
-        <option value="Bolsa">Bolsa/capacitação</option>
-      </select>
 
       <label for="filtro-escolaridade">Escolaridade</label>
       <select id="filtro-escolaridade" name="escolaridade">
@@ -57,6 +49,13 @@
         <button id="limpar-pesquisa" type="button">Limpar filtros</button>
       </div>
     </form>
+    <div class="caixa-alertas">
+      <label for="alertas-email">
+        <input id="alertas-email" type="checkbox" />
+        Receber por e-mail os <strong>novos</strong> concursos que combinam com estes filtros
+      </label>
+      <p class="aviso-fontes">Marque a opção e clique em "Salvar preferências". Você só recebe concursos que surgirem depois de salvar, e pode cancelar a qualquer momento pelo link no e-mail.</p>
+    </div>
     <p class="aviso-fontes">Os resultados dependem da disponibilidade da fonte de concursos.</p>
     <p id="perfil-atual" role="status"></p>
     <div id="lista-oportunidades" aria-live="polite"></div>
